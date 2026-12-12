@@ -1,0 +1,260 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidGoal(goal) {
+      return goal is string
+        && goal.size() >= 1
+        && goal.size() <= 40
+        && goal in ['Build Strength', 'Burn Calories', 'Daily Mobility', 'Core & Endurance'];
+    }
+
+    function isValidBmiCategory(cat) {
+      return cat is string
+        && cat.size() >= 1
+        && cat.size() <= 24
+        && cat in ['Underweight', 'Healthy', 'Overweight', 'Obese', 'None'];
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'name',
+          'goal',
+          'totalReps',
+          'workoutsDone',
+          'caloriesBurned',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'name',
+          'goal',
+          'photoUrl',
+          'totalReps',
+          'workoutsDone',
+          'caloriesBurned',
+          'lastBmi',
+          'lastBmiCategory',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 80
+        && isValidGoal(data.goal)
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500))
+        && data.totalReps is int
+        && data.totalReps >= 0
+        && data.totalReps <= 1000000
+        && data.workoutsDone is int
+        && data.workoutsDone >= 0
+        && data.workoutsDone <= 100000
+        && data.caloriesBurned is int
+        && data.caloriesBurned >= 0
+        && data.caloriesBurned <= 10000000
+        && (!('lastBmi' in data) || ((data.lastBmi is float || data.lastBmi is int) && data.lastBmi >= 5 && data.lastBmi <= 120))
+        && (!('lastBmiCategory' in data) || isValidBmiCategory(data.lastBmiCategory))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkoutLog(data, userId, logId) {
+      return data.keys().hasAll([
+          'id',
+          'userId',
+          'workoutId',
+          'workoutName',
+          'category',
+          'reps',
+          'durationSeconds',
+          'calories',
+          'completedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'userId',
+          'workoutId',
+          'workoutName',
+          'category',
+          'reps',
+          'durationSeconds',
+          'calories',
+          'completedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == logId
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.userId == userId
+        && data.workoutId is string
+        && data.workoutId.size() >= 1
+        && data.workoutId.size() <= 64
+        && data.workoutName is string
+        && data.workoutName.size() >= 1
+        && data.workoutName.size() <= 80
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 40
+        && data.reps is int
+        && data.reps >= 0
+        && data.reps <= 10000
+        && data.durationSeconds is int
+        && data.durationSeconds >= 0
+        && data.durationSeconds <= 14400
+        && data.calories is int
+        && data.calories >= 0
+        && data.calories <= 5000
+        && data.completedAt is timestamp
+        && data.completedAt == request.time;
+    }
+
+    function isValidBmiRecord(data, userId, recordId) {
+      return data.keys().hasAll([
+          'id',
+          'userId',
+          'weightKg',
+          'heightCm',
+          'bmi',
+          'category',
+          'recordedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'userId',
+          'weightKg',
+          'heightCm',
+          'bmi',
+          'category',
+          'recordedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == recordId
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.userId == userId
+        && (data.weightKg is float || data.weightKg is int)
+        && data.weightKg >= 20
+        && data.weightKg <= 400
+        && (data.heightCm is float || data.heightCm is int)
+        && data.heightCm >= 80
+        && data.heightCm <= 260
+        && (data.bmi is float || data.bmi is int)
+        && data.bmi >= 5
+        && data.bmi <= 120
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 24
+        && data.category in ['Underweight', 'Healthy', 'Overweight', 'Obese']
+        && data.recordedAt is timestamp
+        && data.recordedAt == request.time;
+    }
+
+    // Users Collection (Strict Owner Isolation - No Blanket List)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update Profile Info (Name, Goal, Photo)
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'goal', 'photoUrl', 'updatedAt'])
+          // Action: Record Completed Workout
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['totalReps', 'workoutsDone', 'caloriesBurned', 'updatedAt'])
+            && incoming().totalReps >= existing().totalReps
+            && incoming().workoutsDone >= existing().workoutsDone
+            && incoming().caloriesBurned >= existing().caloriesBurned
+          )
+          // Action: Save BMI Measurement
+          || incoming().diff(existing()).affectedKeys().hasOnly(['lastBmi', 'lastBmiCategory', 'updatedAt'])
+        );
+
+      allow delete: if false;
+
+      // Subcollection: Workout Logs (Master Gate verifies parent user doc exists)
+      match /workoutLogs/{logId} {
+        allow get: if isValidId(userId)
+          && isValidId(logId)
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow list: if isValidId(userId)
+          && isOwner(userId)
+          && resource.data.userId == request.auth.uid
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(logId)
+          && isValidWorkoutLog(incoming(), userId, logId)
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+      }
+
+      // Subcollection: BMI Records (Master Gate verifies parent user doc exists)
+      match /bmiRecords/{recordId} {
+        allow get: if isValidId(userId)
+          && isValidId(recordId)
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow list: if isValidId(userId)
+          && isOwner(userId)
+          && resource.data.userId == request.auth.uid
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(recordId)
+          && isValidBmiRecord(incoming(), userId, recordId)
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(recordId) && isOwner(userId);
+      }
+    }
+  }
+}

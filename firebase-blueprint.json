@@ -1,0 +1,181 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "FitPro athlete profile and cumulative fitness progress metrics.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "goal": {
+          "type": "string",
+          "enum": [
+            "Build Strength",
+            "Burn Calories",
+            "Daily Mobility",
+            "Core & Endurance"
+          ],
+          "maxLength": 40
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "totalReps": {
+          "type": "integer"
+        },
+        "workoutsDone": {
+          "type": "integer"
+        },
+        "caloriesBurned": {
+          "type": "integer"
+        },
+        "lastBmi": {
+          "type": "number"
+        },
+        "lastBmiCategory": {
+          "type": "string",
+          "enum": ["Underweight", "Healthy", "Overweight", "Obese", "None"],
+          "maxLength": 24
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "name",
+        "goal",
+        "totalReps",
+        "workoutsDone",
+        "caloriesBurned",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkoutLog": {
+      "title": "WorkoutLog",
+      "description": "Completed exercise session log under a user's profile.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workoutId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "workoutName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "reps": {
+          "type": "integer"
+        },
+        "durationSeconds": {
+          "type": "integer"
+        },
+        "calories": {
+          "type": "integer"
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "workoutId",
+        "workoutName",
+        "category",
+        "reps",
+        "durationSeconds",
+        "calories",
+        "completedAt"
+      ]
+    },
+    "BmiRecord": {
+      "title": "BmiRecord",
+      "description": "Saved BMI measurement entry under a user's profile.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "weightKg": {
+          "type": "number"
+        },
+        "heightCm": {
+          "type": "number"
+        },
+        "bmi": {
+          "type": "number"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Underweight", "Healthy", "Overweight", "Obese"],
+          "maxLength": 24
+        },
+        "recordedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "weightKg",
+        "heightCm",
+        "bmi",
+        "category",
+        "recordedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private athlete profile and aggregate fitness counters owned by userId."
+    },
+    "/users/{userId}/workoutLogs/{logId}": {
+      "schema": { "$ref": "#/entities/WorkoutLog" },
+      "description": "Immutable workout completion records for userId."
+    },
+    "/users/{userId}/bmiRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/BmiRecord" },
+      "description": "Immutable BMI calculation history records for userId."
+    }
+  }
+}

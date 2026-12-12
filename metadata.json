@@ -1,0 +1,6 @@
+{
+  "name": "FitPro",
+  "description": "Professional fitness tracker with guided workouts, rep timer, BMI calculator, and persistent progress tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
